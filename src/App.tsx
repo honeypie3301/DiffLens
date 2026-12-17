@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Check,
   ChevronDown,
@@ -28,19 +28,20 @@ import type {
   DiffWorkerResponse,
   SavedDiffEntry,
 } from './types/diff';
+import type { LocalAiModelKey } from './utils/localBrowserAi';
 import { detectLanguage, SUPPORTED_LANGUAGES } from './utils/syntaxHighlight';
-import { decodeShareHash, encodeShareHash, SAMPLE_PRESETS } from './utils/sampleDiff';
-import {
-  compactDiffForLocalAi,
-  generateInstantLocalSummary,
-  runInBrowserLocalAI,
-  type LocalAiModelKey,
-} from './utils/localBrowserAi';
 import { copyTextToClipboard } from './utils/clipboard';
-import { VirtualDiffViewer } from './components/VirtualDiffViewer';
 import { RawInputEditor } from './components/RawInputEditor';
-import { ExplainDrawer } from './components/ExplainDrawer';
-import { SavedHistoryDrawer } from './components/SavedHistoryDrawer';
+
+const VirtualDiffViewer = lazy(() =>
+  import('./components/VirtualDiffViewer').then((m) => ({ default: m.VirtualDiffViewer }))
+);
+const ExplainDrawer = lazy(() =>
+  import('./components/ExplainDrawer').then((m) => ({ default: m.ExplainDrawer }))
+);
+const SavedHistoryDrawer = lazy(() =>
+  import('./components/SavedHistoryDrawer').then((m) => ({ default: m.SavedHistoryDrawer }))
+);
 
 const STORAGE_KEY_SAVED = 'difflens.saved.v1';
 const STORAGE_KEY_PREFS = 'difflens.prefs.v3';
@@ -253,7 +254,8 @@ export default function App() {
   const [diffResult, setDiffResult] = useState<DiffResult>(EMPTY_DIFF);
   const [isComputing, setIsComputing] = useState<boolean>(false);
 
-  const [savedEntries, setSavedEntries] = useState<SavedDiffEntry[]>(() => loadSavedDiffs());
+  const [savedEntries, setSavedEntries] = useState<SavedDiffEntry[]>([]);
+  const savedHydratedRef = useRef<boolean>(false);
   const [savedOpen, setSavedOpen] = useState<boolean>(false);
   const [optionsOpen, setOptionsOpen] = useState<boolean>(false);
   const [themePickerOpen, setThemePickerOpen] = useState<boolean>(false);
@@ -278,6 +280,28 @@ export default function App() {
   const mobileSearchInputRef = useRef<HTMLInputElement>(null);
   const optionsMenuRef = useRef<HTMLDivElement>(null);
   const actionsMenuRef = useRef<HTMLDivElement>(null);
+
+  const hydrateSavedEntries = useCallback(() => {
+    if (savedHydratedRef.current) return;
+    savedHydratedRef.current = true;
+    const loaded = loadSavedDiffs();
+    if (loaded.length > 0) {
+      setSavedEntries(loaded);
+    }
+  }, []);
+
+  useEffect(() => {
+    const win = window as unknown as {
+      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+      cancelIdleCallback?: (id: number) => void;
+    };
+    if (win.requestIdleCallback) {
+      const id = win.requestIdleCallback(hydrateSavedEntries, { timeout: 1200 });
+      return () => win.cancelIdleCallback?.(id);
+    }
+    const timer = window.setTimeout(hydrateSavedEntries, 180);
+    return () => window.clearTimeout(timer);
+  }, [hydrateSavedEntries]);
 
   useEffect(() => {
     const root = document.documentElement;
@@ -331,19 +355,22 @@ export default function App() {
 
   useEffect(() => {
     if (window.location.hash.startsWith('#diff=')) {
-      decodeShareHash(window.location.hash).then((decoded) => {
-        if (decoded) {
-          setTitle(decoded.title || 'Shared diff');
-          setSelectedLanguage(decoded.language || 'auto');
-          setLeftText(decoded.leftText || '');
-          setRightText(decoded.rightText || '');
-          setWorkspaceMode('diff');
-        }
-      });
+      void import('./utils/sampleDiff').then(({ decodeShareHash }) =>
+        decodeShareHash(window.location.hash).then((decoded) => {
+          if (decoded) {
+            setTitle(decoded.title || 'Shared diff');
+            setSelectedLanguage(decoded.language || 'auto');
+            setLeftText(decoded.leftText || '');
+            setRightText(decoded.rightText || '');
+            setWorkspaceMode('diff');
+          }
+        })
+      );
     }
   }, []);
 
-  useEffect(() => {
+  const ensureDiffWorker = useCallback((): Worker => {
+    if (workerRef.current) return workerRef.current;
     const worker = new Worker(new URL('./workers/diff.worker.ts', import.meta.url), {
       type: 'module',
     });
@@ -355,16 +382,17 @@ export default function App() {
       }
     };
     workerRef.current = worker;
+    return worker;
+  }, []);
 
+  useEffect(() => {
     return () => {
-      worker.terminate();
+      workerRef.current?.terminate();
       workerRef.current = null;
     };
   }, []);
 
   useEffect(() => {
-    const worker = workerRef.current;
-    if (!worker) return;
     if (!leftText && !rightText) {
       setDiffResult(EMPTY_DIFF);
       setIsComputing(false);
@@ -372,6 +400,7 @@ export default function App() {
       return;
     }
 
+    const worker = ensureDiffWorker();
     const nextId = ++requestIdRef.current;
     setIsComputing(true);
 
@@ -384,7 +413,7 @@ export default function App() {
       intralineMode,
     };
     worker.postMessage(payload);
-  }, [leftText, rightText, ignoreWhitespace, ignoreCase, intralineMode]);
+  }, [leftText, rightText, ignoreWhitespace, ignoreCase, intralineMode, ensureDiffWorker]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -469,7 +498,9 @@ export default function App() {
       removed: diffResult.stats.removed,
     };
     setSavedEntries((prev) => {
-      const next = [entry, ...prev].slice(0, 25);
+      const base = savedHydratedRef.current ? prev : loadSavedDiffs();
+      savedHydratedRef.current = true;
+      const next = [entry, ...base].slice(0, 25);
       try {
         localStorage.setItem(STORAGE_KEY_SAVED, JSON.stringify(next));
       } catch {
@@ -490,7 +521,9 @@ export default function App() {
 
   const handleDeleteSaved = useCallback((id: string) => {
     setSavedEntries((prev) => {
-      const next = prev.filter((item) => item.id !== id);
+      const base = savedHydratedRef.current ? prev : loadSavedDiffs();
+      savedHydratedRef.current = true;
+      const next = base.filter((item) => item.id !== id);
       try {
         localStorage.setItem(STORAGE_KEY_SAVED, JSON.stringify(next));
       } catch {
@@ -502,6 +535,7 @@ export default function App() {
 
   const handleShare = useCallback(async () => {
     try {
+      const { encodeShareHash } = await import('./utils/sampleDiff');
       const token = await encodeShareHash({
         title,
         language: selectedLanguage,
@@ -610,6 +644,7 @@ export default function App() {
           updatedAt: Date.now(),
         });
       } catch (err: unknown) {
+        const { compactDiffForLocalAi } = await import('./utils/localBrowserAi');
         const { compacted } = compactDiffForLocalAi(diffResult.hunksPatch, 12000);
         const localSummary = await tryChromeBuiltInAI(
           `Focus: ${activeFocus}\nTitle: ${title}\nLanguage: ${effectiveLanguage}\n\n${compacted}`
@@ -649,6 +684,7 @@ export default function App() {
       setExplainSummary(null);
       setExplainStatus('Initializing in-browser AI worker...');
       try {
+        const { runInBrowserLocalAI } = await import('./utils/localBrowserAi');
         const res = await runInBrowserLocalAI(
           diffResult.hunksPatch,
           explainFocus,
@@ -684,9 +720,10 @@ export default function App() {
     [diffResult.hunksPatch, explainFocus, localModelKey, title, effectiveLanguage]
   );
 
-  const runInstantOfflineSummary = useCallback(() => {
+  const runInstantOfflineSummary = useCallback(async () => {
     if (!diffResult.hunksPatch) return;
     const cacheKey = hashPatchKey(diffResult.hunksPatch, explainFocus);
+    const { generateInstantLocalSummary } = await import('./utils/localBrowserAi');
     const res = generateInstantLocalSummary({
       hunksPatch: diffResult.hunksPatch,
       stats: diffResult.stats,
@@ -709,7 +746,8 @@ export default function App() {
     });
   }, [diffResult.hunksPatch, diffResult.stats, explainFocus, title, effectiveLanguage]);
 
-  const loadSample = useCallback(() => {
+  const loadSample = useCallback(async () => {
+    const { SAMPLE_PRESETS } = await import('./utils/sampleDiff');
     const preset = SAMPLE_PRESETS[0];
     setTitle(preset.title);
     setSelectedLanguage('auto');
@@ -1323,20 +1361,28 @@ export default function App() {
       <main className="flex-1 flex flex-col lg:flex-row min-h-0 overflow-hidden relative">
         <div className="flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden">
           {workspaceMode === 'diff' ? (
-            <VirtualDiffViewer
-              diff={diffResult}
-              viewMode={viewMode}
-              language={effectiveLanguage}
-              wordWrap={wordWrap}
-              collapseUnchanged={collapseUnchanged}
-              syncScroll={syncScroll}
-              density={density}
-              fontSizeRem={fontSizeRem}
-              searchQuery={searchQuery}
-              activeHunkIndex={activeHunkIndex}
-              scrollTrigger={scrollTrigger}
-              onEditInputs={() => setWorkspaceMode('edit')}
-            />
+            <Suspense
+              fallback={
+                <div className="flex-1 flex items-center justify-center bg-[var(--bg-canvas)] text-xs text-[var(--text-muted)]">
+                  Loading diff viewer...
+                </div>
+              }
+            >
+              <VirtualDiffViewer
+                diff={diffResult}
+                viewMode={viewMode}
+                language={effectiveLanguage}
+                wordWrap={wordWrap}
+                collapseUnchanged={collapseUnchanged}
+                syncScroll={syncScroll}
+                density={density}
+                fontSizeRem={fontSizeRem}
+                searchQuery={searchQuery}
+                activeHunkIndex={activeHunkIndex}
+                scrollTrigger={scrollTrigger}
+                onEditInputs={() => setWorkspaceMode('edit')}
+              />
+            </Suspense>
           ) : (
             <RawInputEditor
               leftText={leftText}
@@ -1355,39 +1401,47 @@ export default function App() {
           )}
         </div>
 
-        <ExplainDrawer
-          open={explainOpen}
-          onClose={() => setExplainOpen(false)}
-          loading={explainLoading}
-          loadingStatus={explainStatus}
-          error={explainError}
-          summary={explainSummary}
-          modelUsed={explainModel}
-          chunkCount={explainChunks}
-          focus={explainFocus}
-          onFocusChange={setExplainFocus}
-          onRunExplain={runExplain}
-          onRunLocalBrowserAI={runLocalBrowserAiFallback}
-          onRunInstantSummary={runInstantOfflineSummary}
-          localModelKey={localModelKey}
-          onLocalModelChange={setLocalModelKey}
-          hunksPatch={diffResult.hunksPatch}
-        />
+        {explainOpen && (
+          <Suspense fallback={null}>
+            <ExplainDrawer
+              open={explainOpen}
+              onClose={() => setExplainOpen(false)}
+              loading={explainLoading}
+              loadingStatus={explainStatus}
+              error={explainError}
+              summary={explainSummary}
+              modelUsed={explainModel}
+              chunkCount={explainChunks}
+              focus={explainFocus}
+              onFocusChange={setExplainFocus}
+              onRunExplain={runExplain}
+              onRunLocalBrowserAI={runLocalBrowserAiFallback}
+              onRunInstantSummary={runInstantOfflineSummary}
+              localModelKey={localModelKey}
+              onLocalModelChange={setLocalModelKey}
+              hunksPatch={diffResult.hunksPatch}
+            />
+          </Suspense>
+        )}
 
-        <SavedHistoryDrawer
-          open={savedOpen}
-          entries={savedEntries}
-          onClose={() => setSavedOpen(false)}
-          onSelect={(entry) => {
-            setTitle(entry.title);
-            setSelectedLanguage(entry.language);
-            setLeftText(entry.leftText);
-            setRightText(entry.rightText);
-            setSavedOpen(false);
-            setWorkspaceMode('diff');
-          }}
-          onDelete={handleDeleteSaved}
-        />
+        {savedOpen && (
+          <Suspense fallback={null}>
+            <SavedHistoryDrawer
+              open={savedOpen}
+              entries={savedEntries}
+              onClose={() => setSavedOpen(false)}
+              onSelect={(entry) => {
+                setTitle(entry.title);
+                setSelectedLanguage(entry.language);
+                setLeftText(entry.leftText);
+                setRightText(entry.rightText);
+                setSavedOpen(false);
+                setWorkspaceMode('diff');
+              }}
+              onDelete={handleDeleteSaved}
+            />
+          </Suspense>
+        )}
       </main>
     </div>
   );

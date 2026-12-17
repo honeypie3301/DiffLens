@@ -33,6 +33,8 @@ export default defineConfig(() => {
       format: 'es' as const,
     },
     build: {
+      target: 'es2022',
+      cssMinify: true,
       chunkSizeWarningLimit: 6000,
     },
     resolve: {

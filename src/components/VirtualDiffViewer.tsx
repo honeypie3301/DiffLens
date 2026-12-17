@@ -8,6 +8,7 @@ import type {
 } from '../types/diff';
 import { copyTextToClipboard } from '../utils/clipboard';
 import { renderDiffLineHtml } from '../utils/diffLineRenderer';
+import { ensureLanguageLoaded, isLanguageLoaded } from '../utils/syntaxHighlight';
 
 interface VirtualDiffViewerProps {
   diff: DiffResult;
@@ -578,11 +579,25 @@ export const VirtualDiffViewer: React.FC<VirtualDiffViewerProps> = ({
   const [rootFontPx, setRootFontPx] = useState(16);
   const [expandedFolds, setExpandedFolds] = useState<Set<string>>(() => new Set());
   const [isDraggingMinimap, setIsDraggingMinimap] = useState(false);
+  const [syntaxVersion, setSyntaxVersion] = useState(0);
 
   useEffect(() => {
     setExpandedFolds(new Set());
     expandedLongLinesRef.current.clear();
   }, [diff]);
+
+  useEffect(() => {
+    if (language === 'plaintext' || isLanguageLoaded(language)) return;
+    let cancelled = false;
+    void ensureLanguageLoaded(language).then((loaded) => {
+      if (!cancelled && loaded) {
+        setSyntaxVersion((v) => v + 1);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [language]);
 
   useEffect(() => {
     const computed = parseFloat(getComputedStyle(document.documentElement).fontSize);
@@ -685,7 +700,17 @@ export const VirtualDiffViewer: React.FC<VirtualDiffViewerProps> = ({
       expandedLongLines: expandedLongLinesRef.current,
       epoch: ++renderEpochRef.current,
     }),
-    [displayItems, offsets, language, wordWrap, fontSizeRem, lineHeightPx, searchQuery, activeHunkIndex]
+    [
+      displayItems,
+      offsets,
+      language,
+      syntaxVersion,
+      wordWrap,
+      fontSizeRem,
+      lineHeightPx,
+      searchQuery,
+      activeHunkIndex,
+    ]
   );
 
   const rightCtx = useMemo<RenderContext>(
