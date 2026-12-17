@@ -143,7 +143,6 @@ self.onmessage = async (event: MessageEvent<WorkerRequest>) => {
       transformers.env.allowRemoteModels = true;
       transformers.env.useBrowserCache = true;
       if (transformers.env.backends?.onnx?.wasm) {
-        transformers.env.backends.onnx.wasm.wasmPaths = CDN_BASE;
         transformers.env.backends.onnx.wasm.proxy = false;
         transformers.env.backends.onnx.wasm.numThreads =
           typeof self !== 'undefined' &&
