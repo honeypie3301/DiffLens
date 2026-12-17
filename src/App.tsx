@@ -272,7 +272,7 @@ export default function App() {
   const [explainModel, setExplainModel] = useState<string | null>(null);
   const [explainChunks, setExplainChunks] = useState<number>(1);
   const [explainFocus, setExplainFocus] = useState<'concise' | 'detailed' | 'risks'>('concise');
-  const [localModelKey, setLocalModelKey] = useState<LocalAiModelKey>('gemma3-270m');
+  const [localModelKey, setLocalModelKey] = useState<LocalAiModelKey>('qwen25-coder-0.5b');
 
   const workerRef = useRef<Worker | null>(null);
   const requestIdRef = useRef<number>(0);
@@ -675,10 +675,14 @@ export default function App() {
   );
 
   const runLocalBrowserAiFallback = useCallback(
-    async (modelOverride?: LocalAiModelKey) => {
+    async (
+      modelOverride?: LocalAiModelKey,
+      focusOverride?: 'concise' | 'detailed' | 'risks'
+    ) => {
       if (!diffResult.hunksPatch) return;
       const selectedModel = modelOverride ?? localModelKey;
-      const cacheKey = hashPatchKey(diffResult.hunksPatch, `${explainFocus}:${selectedModel}`);
+      const activeFocus = focusOverride ?? explainFocus;
+      const cacheKey = hashPatchKey(diffResult.hunksPatch, activeFocus);
       setExplainLoading(true);
       setExplainError(null);
       setExplainSummary(null);
@@ -687,7 +691,7 @@ export default function App() {
         const { runInBrowserLocalAI } = await import('./utils/localBrowserAi');
         const res = await runInBrowserLocalAI(
           diffResult.hunksPatch,
-          explainFocus,
+          activeFocus,
           title,
           effectiveLanguage,
           selectedModel,
@@ -709,7 +713,7 @@ export default function App() {
         setExplainSummary(null);
         setExplainError(
           err instanceof Error
-            ? `In-browser AI failed to initialize: ${err.message}`
+            ? `In-browser AI failed: ${err.message}`
             : 'In-browser AI failed to initialize.'
         );
       } finally {
@@ -720,31 +724,35 @@ export default function App() {
     [diffResult.hunksPatch, explainFocus, localModelKey, title, effectiveLanguage]
   );
 
-  const runInstantOfflineSummary = useCallback(async () => {
-    if (!diffResult.hunksPatch) return;
-    const cacheKey = hashPatchKey(diffResult.hunksPatch, explainFocus);
-    const { generateInstantLocalSummary } = await import('./utils/localBrowserAi');
-    const res = generateInstantLocalSummary({
-      hunksPatch: diffResult.hunksPatch,
-      stats: diffResult.stats,
-      focus: explainFocus,
-      title,
-      language: effectiveLanguage,
-    });
-    setExplainError(null);
-    setExplainLoading(false);
-    setExplainStatus(null);
-    setExplainSummary(res.summary);
-    setExplainModel(res.modelUsed);
-    setExplainChunks(res.chunkCount);
-    saveExplainCacheEntry({
-      key: cacheKey,
-      summary: res.summary,
-      modelUsed: res.modelUsed,
-      chunkCount: res.chunkCount,
-      updatedAt: Date.now(),
-    });
-  }, [diffResult.hunksPatch, diffResult.stats, explainFocus, title, effectiveLanguage]);
+  const runInstantOfflineSummary = useCallback(
+    async (focusOverride?: 'concise' | 'detailed' | 'risks') => {
+      if (!diffResult.hunksPatch) return;
+      const activeFocus = focusOverride ?? explainFocus;
+      const cacheKey = hashPatchKey(diffResult.hunksPatch, activeFocus);
+      const { generateInstantLocalSummary } = await import('./utils/localBrowserAi');
+      const res = generateInstantLocalSummary({
+        hunksPatch: diffResult.hunksPatch,
+        stats: diffResult.stats,
+        focus: activeFocus,
+        title,
+        language: effectiveLanguage,
+      });
+      setExplainError(null);
+      setExplainLoading(false);
+      setExplainStatus(null);
+      setExplainSummary(res.summary);
+      setExplainModel(res.modelUsed);
+      setExplainChunks(res.chunkCount);
+      saveExplainCacheEntry({
+        key: cacheKey,
+        summary: res.summary,
+        modelUsed: res.modelUsed,
+        chunkCount: res.chunkCount,
+        updatedAt: Date.now(),
+      });
+    },
+    [diffResult.hunksPatch, diffResult.stats, explainFocus, title, effectiveLanguage]
+  );
 
   const loadSample = useCallback(async () => {
     const { SAMPLE_PRESETS } = await import('./utils/sampleDiff');

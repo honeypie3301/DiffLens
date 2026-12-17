@@ -1,65 +1,93 @@
 import type { DiffStats } from '../types/diff';
 
 export type LocalAiModelKey =
-  | 'gemma3-270m'
-  | 'lamini-t5-248m'
+  | 'qwen25-coder-0.5b'
+  | 'qwen25-coder-1.5b'
+  | 'qwen3-0.6b'
   | 'smollm2-360m'
-  | 'smollm2-135m'
-  | 'qwen3-0.6b';
+  | 'gemma3-270m';
 
 export interface LocalAiModelSpec {
   key: LocalAiModelKey;
   label: string;
   badge: string;
   modelId: string;
-  task: 'text-generation' | 'text2text-generation';
+  task: 'text-generation';
   wasmDtype: 'q4' | 'int8';
   webgpuDtype: 'q4' | 'q4f16' | 'int8';
+  webgpuFallbackDtype: 'q4' | 'int8';
   estimatedMb: number;
+  estimatedWasmMb: number;
   preferWasm: boolean;
   cacheMatch: string;
+  maxPromptChars: number;
+  disableThinking: boolean;
+  mergeSystemIntoUser: boolean;
+  repetitionPenalty: number;
+  noRepeatNgramSize: number;
   description: string;
 }
 
 export const LOCAL_AI_MODELS: LocalAiModelSpec[] = [
   {
-    key: 'gemma3-270m',
-    label: 'Gemma 3 270M',
-    badge: 'Balanced',
-    modelId: 'onnx-community/gemma-3-270m-it-ONNX',
+    key: 'qwen25-coder-0.5b',
+    label: 'Qwen2.5-Coder 0.5B',
+    badge: 'Recommended',
+    modelId: 'onnx-community/Qwen2.5-Coder-0.5B-Instruct',
     task: 'text-generation',
-    wasmDtype: 'q4',
-    webgpuDtype: 'q4',
-    estimatedMb: 307,
-    preferWasm: false,
-    cacheMatch: 'gemma-3-270m',
-    description: 'Google Gemma 3 compact instruct model for clear diff summaries.',
-  },
-  {
-    key: 'lamini-t5-248m',
-    label: 'LaMini-Flan-T5 248M',
-    badge: 'Fast CPU',
-    modelId: 'Xenova/LaMini-Flan-T5-248M',
-    task: 'text2text-generation',
     wasmDtype: 'int8',
-    webgpuDtype: 'int8',
-    estimatedMb: 246,
-    preferWasm: true,
-    cacheMatch: 'LaMini-Flan-T5-248M',
-    description: 'Encoder-decoder T5 model; fast single-pass encoding on CPU WASM.',
+    webgpuDtype: 'q4f16',
+    webgpuFallbackDtype: 'int8',
+    estimatedMb: 529,
+    estimatedWasmMb: 610,
+    preferWasm: false,
+    cacheMatch: 'Qwen2.5-Coder-0.5B-Instruct',
+    maxPromptChars: 3400,
+    disableThinking: false,
+    mergeSystemIntoUser: false,
+    repetitionPenalty: 1.15,
+    noRepeatNgramSize: 6,
+    description: 'Code-specialized model with strong diff comprehension and concise summaries.',
   },
   {
-    key: 'smollm2-135m',
-    label: 'SmolLM2 135M',
-    badge: 'Lightest',
-    modelId: 'onnx-community/SmolLM2-135M-Instruct-ONNX',
+    key: 'qwen25-coder-1.5b',
+    label: 'Qwen2.5-Coder 1.5B',
+    badge: 'Smartest Code',
+    modelId: 'onnx-community/Qwen2.5-Coder-1.5B-Instruct',
     task: 'text-generation',
-    wasmDtype: 'q4',
-    webgpuDtype: 'q4',
-    estimatedMb: 172,
+    wasmDtype: 'int8',
+    webgpuDtype: 'q4f16',
+    webgpuFallbackDtype: 'int8',
+    estimatedMb: 1282,
+    estimatedWasmMb: 1712,
     preferWasm: false,
-    cacheMatch: 'SmolLM2-135M',
-    description: 'Smallest download (~172 MB) for quick summaries on low-memory devices.',
+    cacheMatch: 'Qwen2.5-Coder-1.5B-Instruct',
+    maxPromptChars: 4800,
+    disableThinking: false,
+    mergeSystemIntoUser: false,
+    repetitionPenalty: 1.12,
+    noRepeatNgramSize: 6,
+    description: 'Highest local code reasoning quality (best with WebGPU).',
+  },
+  {
+    key: 'qwen3-0.6b',
+    label: 'Qwen3 0.6B',
+    badge: 'Fast Code',
+    modelId: 'onnx-community/Qwen3-0.6B-ONNX',
+    task: 'text-generation',
+    wasmDtype: 'int8',
+    webgpuDtype: 'q4f16',
+    webgpuFallbackDtype: 'int8',
+    estimatedMb: 543,
+    estimatedWasmMb: 589,
+    preferWasm: false,
+    cacheMatch: 'Qwen3-0.6B',
+    maxPromptChars: 3400,
+    disableThinking: true,
+    mergeSystemIntoUser: false,
+    repetitionPenalty: 1.15,
+    noRepeatNgramSize: 6,
+    description: 'Compact Qwen3 model with thinking disabled for direct bullet summaries.',
   },
   {
     key: 'smollm2-360m',
@@ -67,25 +95,39 @@ export const LOCAL_AI_MODELS: LocalAiModelSpec[] = [
     badge: 'Compact',
     modelId: 'onnx-community/SmolLM2-360M-Instruct-ONNX',
     task: 'text-generation',
-    wasmDtype: 'q4',
-    webgpuDtype: 'q4',
-    estimatedMb: 368,
-    preferWasm: false,
-    cacheMatch: 'SmolLM2-360M',
-    description: 'Stronger SmolLM2 variant for multi-hunk explanations.',
-  },
-  {
-    key: 'qwen3-0.6b',
-    label: 'Qwen3 0.6B',
-    badge: 'Best Code',
-    modelId: 'onnx-community/Qwen3-0.6B-ONNX',
-    task: 'text-generation',
     wasmDtype: 'int8',
     webgpuDtype: 'q4f16',
-    estimatedMb: 590,
+    webgpuFallbackDtype: 'int8',
+    estimatedMb: 260,
+    estimatedWasmMb: 346,
     preferWasm: false,
-    cacheMatch: 'Qwen3-0.6B',
-    description: 'Best local code reasoning (recommended with WebGPU).',
+    cacheMatch: 'SmolLM2-360M',
+    maxPromptChars: 2200,
+    disableThinking: false,
+    mergeSystemIntoUser: true,
+    repetitionPenalty: 1.18,
+    noRepeatNgramSize: 5,
+    description: 'Smaller download for low-RAM devices and simple diffs.',
+  },
+  {
+    key: 'gemma3-270m',
+    label: 'Gemma 3 270M',
+    badge: 'Lightest',
+    modelId: 'onnx-community/gemma-3-270m-it-ONNX',
+    task: 'text-generation',
+    wasmDtype: 'q4',
+    webgpuDtype: 'q4f16',
+    webgpuFallbackDtype: 'q4',
+    estimatedMb: 260,
+    estimatedWasmMb: 308,
+    preferWasm: false,
+    cacheMatch: 'gemma-3-270m',
+    maxPromptChars: 2000,
+    disableThinking: false,
+    mergeSystemIntoUser: true,
+    repetitionPenalty: 1.18,
+    noRepeatNgramSize: 5,
+    description: 'Smallest download (~260-308 MB); best for short, simple diffs.',
   },
 ];
 
@@ -134,72 +176,41 @@ export async function clearLocalAiCache(): Promise<boolean> {
   }
 }
 
-export function compactDiffForLocalAi(
-  hunksPatch: string,
-  maxChars = 1600
-): { compacted: string; totalHunks: number; sampledHunks: number } {
-  const blocks = hunksPatch
-    .split(/(?=^@@ )/m)
-    .map((b) => b.trim())
-    .filter(Boolean);
-
-  if (blocks.length === 0) {
-    return { compacted: hunksPatch.slice(0, maxChars), totalHunks: 0, sampledHunks: 0 };
-  }
-
-  const compactBlock = (block: string, perHunkBudget: number): string => {
-    const lines = block.split('\n');
-    const out: string[] = [];
-    let used = 0;
-    for (const line of lines) {
-      if (line.startsWith('@@') || line.startsWith('+') || line.startsWith('-')) {
-        const clipped = line.length > 160 ? `${line.slice(0, 157)}...` : line;
-        if (used + clipped.length + 1 > perHunkBudget) {
-          out.push('... (hunk truncated)');
-          break;
-        }
-        out.push(clipped);
-        used += clipped.length + 1;
-      }
-    }
-    return out.join('\n');
-  };
-
-  if (blocks.length <= 6) {
-    const perHunk = Math.max(240, Math.floor(maxChars / blocks.length));
-    const joined = blocks.map((b) => compactBlock(b, perHunk)).join('\n');
-    return {
-      compacted: joined.slice(0, maxChars),
-      totalHunks: blocks.length,
-      sampledHunks: blocks.length,
-    };
-  }
-
-  const sampleCount = Math.min(8, blocks.length);
-  const perHunk = Math.max(160, Math.floor(maxChars / sampleCount));
-  const picked: string[] = [];
-  for (let i = 0; i < sampleCount; i++) {
-    const idx = Math.min(
-      blocks.length - 1,
-      Math.round((i * (blocks.length - 1)) / (sampleCount - 1))
-    );
-    picked.push(compactBlock(blocks[idx], perHunk));
-  }
-
-  const headerNote = `[Sampled ${sampleCount} of ${blocks.length} hunks across diff]\n`;
-  return {
-    compacted: (headerNote + picked.join('\n')).slice(0, maxChars),
-    totalHunks: blocks.length,
-    sampledHunks: sampleCount,
-  };
-}
+const SYMBOL_STOPWORDS = new Set([
+  'if',
+  'else',
+  'for',
+  'while',
+  'do',
+  'switch',
+  'case',
+  'catch',
+  'try',
+  'finally',
+  'return',
+  'throw',
+  'new',
+  'delete',
+  'typeof',
+  'sizeof',
+  'await',
+  'yield',
+  'import',
+  'export',
+  'from',
+  'package',
+  'synchronized',
+  'assert',
+  'super',
+  'this',
+]);
 
 const SYMBOL_PATTERNS: RegExp[] = [
   /^\s*(?:export\s+)?(?:default\s+)?(?:async\s+)?function\s+([A-Za-z_$][\w$]*)/,
   /^\s*(?:export\s+)?(?:abstract\s+)?class\s+([A-Za-z_$][\w$]*)/,
-  /^\s*(?:export\s+)?(?:interface|type|enum)\s+([A-Za-z_$][\w$]*)/,
+  /^\s*(?:export\s+)?(?:interface|type|enum|record|struct|trait)\s+([A-Za-z_$][\w$]*)/,
   /^\s*(?:export\s+)?(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*(?:async\s+)?(?:\(|[A-Za-z_$][\w$]*\s*=>)/,
-  /^\s*(?:public|private|protected|static|final|synchronized|\s)*[\w<>[\]]+\s+([A-Za-z_][\w]*)\s*\(/,
+  /^\s*(?:(?:public|private|protected|static|final|abstract|synchronized|override|virtual|inline|async)\s+)+[\w<>[\].,?\s]+\s+([A-Za-z_][\w]*)\s*\(/,
   /^\s*(?:async\s+)?def\s+([A-Za-z_][\w]*)\s*\(/,
   /^\s*(?:pub(?:\([^)]*\))?\s+)?(?:async\s+)?fn\s+([A-Za-z_][\w]*)/,
   /^\s*func\s+(?:\([^)]+\)\s+)?([A-Za-z_][\w]*)\s*\(/,
@@ -214,6 +225,221 @@ const RISK_PATTERNS: Array<{ pattern: RegExp; label: string }> = [
   { pattern: /\b(fetch|axios|sql|query|delete|drop|exec)\b/i, label: 'network/data mutations' },
   { pattern: /\b(TODO|FIXME|HACK|XXX)\b/, label: 'TODO/FIXME markers' },
 ];
+
+function extractSymbolFromLine(body: string): string | null {
+  for (const rx of SYMBOL_PATTERNS) {
+    const m = body.match(rx);
+    if (m?.[1] && !SYMBOL_STOPWORDS.has(m[1])) {
+      return m[1];
+    }
+  }
+  return null;
+}
+
+function extractIdentifiersFromChanges(blocks: string[]): string[] {
+  const counts = new Map<string, number>();
+  const rx = /\b([A-Za-z_][A-Za-z0-9_]{2,})\s*(?:\(|\.|=)/g;
+  for (const block of blocks) {
+    for (const line of block.split('\n')) {
+      if (!line.startsWith('+') && !line.startsWith('-')) continue;
+      if (line.startsWith('+++') || line.startsWith('---')) continue;
+      const body = line.slice(1);
+      let m: RegExpExecArray | null;
+      while ((m = rx.exec(body)) !== null) {
+        const name = m[1];
+        if (!SYMBOL_STOPWORDS.has(name) && name !== 'null' && name !== 'true' && name !== 'false') {
+          counts.set(name, (counts.get(name) ?? 0) + 1);
+        }
+      }
+      const fieldRx = /\.([A-Za-z_][A-Za-z0-9_]{2,})/g;
+      while ((m = fieldRx.exec(body)) !== null) {
+        const name = m[1];
+        if (!SYMBOL_STOPWORDS.has(name)) {
+          counts.set(name, (counts.get(name) ?? 0) + 1);
+        }
+      }
+    }
+  }
+  return [...counts.entries()]
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 10)
+    .map(([name]) => name);
+}
+
+function formatHunkWithContext(block: string, perHunkBudget: number, hunkIdx: number): string {
+  const lines = block.split('\n');
+  const headerLine = lines[0] ?? '';
+  const headerMatch = headerLine.match(/^@@\s+-(\d+)(?:,(\d+))?\s+\+(\d+)(?:,(\d+))?\s+@@(.*)$/);
+
+  const bodyLines = lines.slice(1);
+  const changedIndices: number[] = [];
+  let enclosingSymbol: string | null = null;
+
+  for (let i = 0; i < bodyLines.length; i++) {
+    const line = bodyLines[i];
+    if (line.startsWith('+') || line.startsWith('-')) {
+      changedIndices.push(i);
+    } else {
+      const sym = extractSymbolFromLine(line.startsWith(' ') ? line.slice(1) : line);
+      if (sym && changedIndices.length === 0) {
+        enclosingSymbol = sym;
+      }
+    }
+  }
+
+  const keep = new Set<number>();
+  for (const idx of changedIndices) {
+    keep.add(idx);
+    for (let offset = 1; offset <= 2; offset++) {
+      if (idx - offset >= 0) keep.add(idx - offset);
+      if (idx + offset < bodyLines.length) keep.add(idx + offset);
+    }
+  }
+
+  for (let i = 0; i < bodyLines.length; i++) {
+    const raw = bodyLines[i];
+    if (!raw.startsWith('+') && !raw.startsWith('-')) {
+      const sym = extractSymbolFromLine(raw.startsWith(' ') ? raw.slice(1) : raw);
+      if (sym) keep.add(i);
+    }
+  }
+
+  const rangeLabel = headerMatch
+    ? `lines ${headerMatch[1]}-${Number(headerMatch[1]) + Math.max(0, Number(headerMatch[2] ?? 1) - 1)}`
+    : `hunk ${hunkIdx + 1}`;
+  const headerSuffix = enclosingSymbol ? `, in \`${enclosingSymbol}\`` : '';
+  const out: string[] = [`Change ${hunkIdx + 1} (${rangeLabel}${headerSuffix}):`];
+  let used = out[0].length + 1;
+
+  const sortedIndices = [...keep].sort((a, b) => a - b);
+  for (const i of sortedIndices) {
+    const raw = bodyLines[i];
+    const trimmedContent = (raw.startsWith('+') || raw.startsWith('-') || raw.startsWith(' ')
+      ? raw.slice(1)
+      : raw
+    ).trim();
+    if (!trimmedContent) continue;
+
+    const prefix = raw.startsWith('+') ? '+ ' : raw.startsWith('-') ? '- ' : '  ';
+    const clippedContent =
+      trimmedContent.length > 210 ? `${trimmedContent.slice(0, 207)}...` : trimmedContent;
+    const formatted = `  ${prefix}${clippedContent}`;
+
+    if (used + formatted.length + 1 > perHunkBudget) {
+      out.push('  ... (remaining lines truncated)');
+      break;
+    }
+    out.push(formatted);
+    used += formatted.length + 1;
+  }
+
+  return out.join('\n');
+}
+
+export function compactDiffForLocalAi(
+  hunksPatch: string,
+  maxChars = 3200
+): { compacted: string; totalHunks: number; sampledHunks: number } {
+  const blocks = hunksPatch
+    .split(/(?=^@@ )/m)
+    .map((b) => b.trim())
+    .filter(Boolean);
+
+  if (blocks.length === 0) {
+    return { compacted: hunksPatch.slice(0, maxChars), totalHunks: 0, sampledHunks: 0 };
+  }
+
+  if (blocks.length <= 8) {
+    const perHunk = Math.max(320, Math.floor(maxChars / blocks.length));
+    const joined = blocks.map((b, idx) => formatHunkWithContext(b, perHunk, idx)).join('\n\n');
+    return {
+      compacted: joined.slice(0, maxChars),
+      totalHunks: blocks.length,
+      sampledHunks: blocks.length,
+    };
+  }
+
+  const sampleCount = Math.min(10, blocks.length);
+  const perHunk = Math.max(240, Math.floor(maxChars / sampleCount));
+  const picked: string[] = [];
+  for (let i = 0; i < sampleCount; i++) {
+    const idx = Math.min(
+      blocks.length - 1,
+      Math.round((i * (blocks.length - 1)) / (sampleCount - 1))
+    );
+    picked.push(formatHunkWithContext(blocks[idx], perHunk, idx));
+  }
+
+  const headerNote = `[Showing ${sampleCount} of ${blocks.length} hunks across diff]\n\n`;
+  return {
+    compacted: (headerNote + picked.join('\n\n')).slice(0, maxChars),
+    totalHunks: blocks.length,
+    sampledHunks: sampleCount,
+  };
+}
+
+function buildStructuredLocalPrompt(params: {
+  hunksPatch: string;
+  focus: 'concise' | 'detailed' | 'risks';
+  title: string;
+  language: string;
+  maxPromptChars: number;
+}): { systemPrompt: string; userPrompt: string } {
+  const { hunksPatch, focus, title, language, maxPromptChars } = params;
+  const blocks = hunksPatch
+    .split(/(?=^@@ )/m)
+    .map((b) => b.trim())
+    .filter(Boolean);
+
+  let addedLines = 0;
+  let removedLines = 0;
+  for (const block of blocks) {
+    for (const line of block.split('\n')) {
+      if (line.startsWith('+') && !line.startsWith('+++')) addedLines++;
+      else if (line.startsWith('-') && !line.startsWith('---')) removedLines++;
+    }
+  }
+
+  const identifiers = extractIdentifiersFromChanges(blocks);
+  const { compacted } = compactDiffForLocalAi(hunksPatch, maxPromptChars);
+
+  const taskLine =
+    focus === 'risks'
+      ? 'List concrete bugs, regressions, edge cases, or behavioral risks introduced by this diff in 3-5 bullet points.'
+      : focus === 'detailed'
+      ? 'Explain each change hunk technically in 4-7 concise bullet points, noting what was removed vs. what replaced it.'
+      : 'Summarize what changed in this diff in 2-5 concise, plain-English bullet points.';
+
+  const systemPrompt =
+    'You are a precise senior software engineer explaining a code diff. Output ONLY plain-English Markdown bullet points starting with "- ". Never output code blocks, import statements, or invent symbols not shown in the diff.';
+
+  const factsLines = [
+    `- File/Title: ${title || 'Untitled diff'} (${language || 'text'})`,
+    `- Scope: +${addedLines} added, -${removedLines} removed across ${blocks.length || 1} change hunk(s)`,
+  ];
+  if (identifiers.length > 0) {
+    factsLines.push(`- Key identifiers in diff: ${identifiers.map((s) => `\`${s}\``).join(', ')}`);
+  }
+
+  const userPrompt = [
+    `Task: ${taskLine}`,
+    'Rules:',
+    '- Output ONLY Markdown bullet points starting with "- ".',
+    '- Explain actual behavior changes between `- ` (removed) and `+ ` (added) lines; unmarked lines are surrounding context.',
+    '- Cite exact method, variable, and field names shown below.',
+    '- Do NOT output code blocks, import lists, or repeat lines.',
+    '',
+    'Diff Facts:',
+    ...factsLines,
+    '',
+    'Diff Changes:',
+    compacted,
+    '',
+    'Explanation:',
+  ].join('\n');
+
+  return { systemPrompt, userPrompt };
+}
 
 export function generateInstantLocalSummary(params: {
   hunksPatch: string;
@@ -261,13 +487,10 @@ export function generateInstantLocalSummary(params: {
         importEdits.push(`${isAdd ? '+' : '-'} ${trimmed.slice(0, 72)}`);
       }
 
-      for (const rx of SYMBOL_PATTERNS) {
-        const m = body.match(rx);
-        if (m?.[1]) {
-          if (isAdd) addedSymbols.add(m[1]);
-          else removedSymbols.add(m[1]);
-          break;
-        }
+      const sym = extractSymbolFromLine(body);
+      if (sym) {
+        if (isAdd) addedSymbols.add(sym);
+        else removedSymbols.add(sym);
       }
 
       for (const risk of RISK_PATTERNS) {
@@ -355,7 +578,7 @@ export function generateInstantLocalSummary(params: {
 }
 
 export async function inspectDeviceCapabilities(
-  modelKey: LocalAiModelKey = 'gemma3-270m'
+  modelKey: LocalAiModelKey = 'qwen25-coder-0.5b'
 ): Promise<DeviceCapabilities> {
   const spec = getLocalAiModelSpec(modelKey);
   const nav = navigator as unknown as {
@@ -400,7 +623,8 @@ export async function inspectDeviceCapabilities(
   }
 
   const useWebGpu = hasWebGpu && !spec.preferWasm;
-  const estimatedDownloadMb = spec.estimatedMb;
+  const usingF16 = useWebGpu && spec.webgpuDtype === 'q4f16' && hasShaderF16;
+  const estimatedDownloadMb = usingF16 ? spec.estimatedMb : spec.estimatedWasmMb;
 
   let freeStorageMb: number | null = null;
   try {
@@ -431,6 +655,9 @@ export async function inspectDeviceCapabilities(
   const warnings: string[] = [];
   if (deviceMemoryGb !== null && deviceMemoryGb <= 2) {
     warnings.push(`Limited system memory (${deviceMemoryGb} GB reported).`);
+  }
+  if (spec.key === 'qwen25-coder-1.5b' && !useWebGpu) {
+    warnings.push('1.5B model is heavy on CPU WASM — consider Qwen2.5-Coder 0.5B without WebGPU.');
   }
   if (cpuCores !== null && cpuCores < 4 && !useWebGpu) {
     warnings.push(`Low CPU core count (${cpuCores} cores) without GPU acceleration.`);
@@ -476,7 +703,7 @@ export async function runInBrowserLocalAI(
   focus: 'concise' | 'detailed' | 'risks',
   title: string,
   language: string,
-  modelKey: LocalAiModelKey = 'gemma3-270m',
+  modelKey: LocalAiModelKey = 'qwen25-coder-0.5b',
   onProgress?: (statusText: string) => void,
   onStreamChunk?: (partialText: string) => void
 ): Promise<{ summary: string; modelUsed: string }> {
@@ -485,21 +712,18 @@ export async function runInBrowserLocalAI(
   const device: 'webgpu' | 'wasm' = caps.hasWebGpu ? 'webgpu' : 'wasm';
   let dtype: 'q4' | 'q4f16' | 'int8' = device === 'webgpu' ? spec.webgpuDtype : spec.wasmDtype;
   if (dtype === 'q4f16' && !caps.hasShaderF16) {
-    dtype = 'q4';
+    dtype = spec.webgpuFallbackDtype;
   }
 
-  const { compacted } = compactDiffForLocalAi(hunksPatch, 1600);
+  const { systemPrompt, userPrompt } = buildStructuredLocalPrompt({
+    hunksPatch,
+    focus,
+    title,
+    language,
+    maxPromptChars: spec.maxPromptChars,
+  });
 
-  const focusDirective =
-    focus === 'risks'
-      ? 'List potential bugs, edge cases, or regressions in short bullets.'
-      : focus === 'detailed'
-      ? 'Explain the key changes in short technical bullets.'
-      : 'Summarize the main changes in 3-5 short bullet points.';
-
-  const systemPrompt = `You are a senior engineer reviewing a code diff. ${focusDirective} Cite exact symbol names.`;
-  const thinkSuffix = modelKey === 'qwen3-0.6b' ? '\n/no_think' : '';
-  const prompt = `Title: ${title || 'Untitled'}\nLanguage: ${language}\n\n${compacted}${thinkSuffix}`;
+  const maxNewTokens = focus === 'detailed' ? 360 : focus === 'risks' ? 280 : 220;
 
   const worker = getAiWorker();
   const requestId = ++aiRequestSeq;
@@ -549,11 +773,17 @@ export async function runInBrowserLocalAI(
       type: 'run',
       id: requestId,
       task: spec.task,
-      prompt,
+      prompt: userPrompt,
       systemPrompt,
       modelId: spec.modelId,
       device,
       dtype,
+      wasmDtype: spec.wasmDtype,
+      maxNewTokens,
+      repetitionPenalty: spec.repetitionPenalty,
+      noRepeatNgramSize: spec.noRepeatNgramSize,
+      disableThinking: spec.disableThinking,
+      mergeSystemIntoUser: spec.mergeSystemIntoUser,
     });
   });
 }

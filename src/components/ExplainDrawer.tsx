@@ -32,8 +32,11 @@ interface ExplainDrawerProps {
   focus: 'concise' | 'detailed' | 'risks';
   onFocusChange: (focus: 'concise' | 'detailed' | 'risks') => void;
   onRunExplain: (focusOverride?: 'concise' | 'detailed' | 'risks', forceRefresh?: boolean) => void;
-  onRunLocalBrowserAI?: (modelKey: LocalAiModelKey) => void;
-  onRunInstantSummary?: () => void;
+  onRunLocalBrowserAI?: (
+    modelKey: LocalAiModelKey,
+    focusOverride?: 'concise' | 'detailed' | 'risks'
+  ) => void;
+  onRunInstantSummary?: (focusOverride?: 'concise' | 'detailed' | 'risks') => void;
   localModelKey: LocalAiModelKey;
   onLocalModelChange: (modelKey: LocalAiModelKey) => void;
   hunksPatch: string;
@@ -107,7 +110,10 @@ export const ExplainDrawer: React.FC<ExplainDrawerProps> = ({
     }
   };
 
-  const handleLocalAiRequest = async (overrideKey?: LocalAiModelKey) => {
+  const handleLocalAiRequest = async (
+    overrideKey?: LocalAiModelKey,
+    focusOverride?: 'concise' | 'detailed' | 'risks'
+  ) => {
     if (!onRunLocalBrowserAI) return;
     const targetKey = overrideKey ?? localModelKey;
     setCheckingSpecs(true);
@@ -117,9 +123,33 @@ export const ExplainDrawer: React.FC<ExplainDrawerProps> = ({
         setPendingCaps(caps);
         return;
       }
-      onRunLocalBrowserAI(targetKey);
+      onRunLocalBrowserAI(targetKey, focusOverride);
     } finally {
       setCheckingSpecs(false);
+    }
+  };
+
+  const isBrowserModelActive = Boolean(modelUsed?.startsWith('browser/'));
+  const isInstantActive = Boolean(modelUsed?.startsWith('local/instant'));
+
+  const handleFocusSelect = (mode: 'concise' | 'detailed' | 'risks') => {
+    onFocusChange(mode);
+    if (isBrowserModelActive && onRunLocalBrowserAI) {
+      onRunLocalBrowserAI(localModelKey, mode);
+    } else if (isInstantActive && onRunInstantSummary) {
+      onRunInstantSummary(mode);
+    } else {
+      onRunExplain(mode);
+    }
+  };
+
+  const handleRefresh = () => {
+    if (isBrowserModelActive && onRunLocalBrowserAI) {
+      onRunLocalBrowserAI(localModelKey, focus);
+    } else if (isInstantActive && onRunInstantSummary) {
+      onRunInstantSummary(focus);
+    } else {
+      onRunExplain(undefined, true);
     }
   };
 
@@ -148,10 +178,7 @@ export const ExplainDrawer: React.FC<ExplainDrawerProps> = ({
             <button
               key={mode}
               type="button"
-              onClick={() => {
-                onFocusChange(mode);
-                onRunExplain(mode);
-              }}
+              onClick={() => handleFocusSelect(mode)}
               className={`px-2.5 py-1 text-xs font-medium rounded transition-colors cursor-pointer whitespace-nowrap capitalize ${
                 focus === mode
                   ? 'bg-[var(--accent)] text-[var(--accent-fg)] shadow-xs'
@@ -167,7 +194,7 @@ export const ExplainDrawer: React.FC<ExplainDrawerProps> = ({
           {onRunInstantSummary && hunksPatch && (
             <button
               type="button"
-              onClick={onRunInstantSummary}
+              onClick={() => onRunInstantSummary(focus)}
               disabled={loading}
               title="Instant offline structural & symbol summary (0 ms, no model download)"
               className="inline-flex items-center gap-1 px-2 py-1 text-xs font-medium rounded border border-[var(--border-hairline)] text-[var(--text-primary)] hover:bg-[var(--bg-hover)] disabled:opacity-50 transition-colors cursor-pointer whitespace-nowrap"
@@ -178,7 +205,7 @@ export const ExplainDrawer: React.FC<ExplainDrawerProps> = ({
           )}
           <button
             type="button"
-            onClick={() => onRunExplain(undefined, true)}
+            onClick={handleRefresh}
             disabled={loading}
             className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium rounded border border-[var(--border-hairline)] text-[var(--text-primary)] hover:bg-[var(--bg-hover)] disabled:opacity-50 transition-colors cursor-pointer whitespace-nowrap"
           >
@@ -320,7 +347,7 @@ export const ExplainDrawer: React.FC<ExplainDrawerProps> = ({
                       {onRunInstantSummary && (
                         <button
                           type="button"
-                          onClick={onRunInstantSummary}
+                          onClick={() => onRunInstantSummary(focus)}
                           className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-fg)] font-medium cursor-pointer"
                         >
                           <Zap className="w-3.5 h-3.5" />
@@ -366,69 +393,195 @@ export const ExplainDrawer: React.FC<ExplainDrawerProps> = ({
           </div>
         )}
 
+        {!error && pendingCaps && !loading && (
+          <div className="p-3 rounded border border-[var(--border-strong)] bg-[var(--bg-elevated)] text-xs space-y-2">
+            <div className="flex items-start gap-2">
+              <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-amber-400" />
+              <div className="space-y-1 min-w-0">
+                <p className="font-semibold text-[var(--text-primary)]">
+                  {pendingCaps.isLowEnd
+                    ? `Confirm ${pendingCaps.modelLabel}`
+                    : `Confirm local model download (~${pendingCaps.estimatedDownloadMb} MB)`}
+                </p>
+                <p className="font-mono text-[0.6875rem] text-[var(--text-muted)]">
+                  {pendingCaps.isCached
+                    ? 'Already cached (0 MB download)'
+                    : `Uncached (~${pendingCaps.estimatedDownloadMb} MB)`}
+                </p>
+                {pendingCaps.warnings.length > 0 && (
+                  <ul className="pt-0.5 space-y-0.5 text-[var(--remove-fg)] list-disc pl-4">
+                    {pendingCaps.warnings.map((w, idx) => (
+                      <li key={idx}>{w}</li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setPendingCaps(null);
+                  onRunLocalBrowserAI?.(localModelKey, focus);
+                }}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-fg)] font-medium cursor-pointer"
+              >
+                <Cpu className="w-3.5 h-3.5" />
+                <span>{pendingCaps.isCached ? 'Run Cached AI' : 'Download & Run'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setPendingCaps(null)}
+                className="px-2.5 py-1 rounded border border-[var(--border-strong)] bg-[var(--bg-surface)] hover:bg-[var(--bg-hover)] text-[var(--text-muted)] font-medium cursor-pointer"
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        )}
+
         {!error && summary && (
           <div className="space-y-2">
-            {summary.split('\n').map((rawLine, idx) => {
-              const line = rawLine.trim();
-              if (!line) return <div key={idx} className="h-1" />;
+            {(() => {
+              const nodes: React.ReactNode[] = [];
+              const lines = summary.split('\n');
+              let inCodeBlock = false;
+              let codeLines: string[] = [];
 
-              const headingMatch = line.match(/^(#{1,6})\s+(.+)$/);
-              if (headingMatch) {
-                const level = headingMatch[1].length;
-                const heading = headingMatch[2];
-                const headingClass =
-                  level <= 2
-                    ? 'pt-2.5 text-sm font-semibold tracking-wide text-[var(--text-primary)]'
-                    : level === 3
-                    ? 'pt-2 text-[0.8125rem] font-semibold tracking-wide text-[var(--text-primary)]'
-                    : 'pt-1.5 text-xs font-semibold tracking-wide text-[var(--text-primary)]';
-                return (
-                  <h3 key={idx} className={headingClass}>
-                    {renderInlineCode(heading)}
-                  </h3>
+              lines.forEach((rawLine, idx) => {
+                const line = rawLine.trim();
+                if (line.startsWith('```')) {
+                  if (inCodeBlock) {
+                    nodes.push(
+                      <pre
+                        key={`code-${idx}`}
+                        className="p-2.5 rounded bg-[var(--bg-subtle)] border border-[var(--border-hairline)] font-mono text-[0.75rem] overflow-x-auto text-[var(--text-primary)]"
+                      >
+                        <code>{codeLines.join('\n')}</code>
+                      </pre>
+                    );
+                    codeLines = [];
+                    inCodeBlock = false;
+                  } else {
+                    inCodeBlock = true;
+                  }
+                  return;
+                }
+
+                if (inCodeBlock) {
+                  codeLines.push(rawLine);
+                  return;
+                }
+
+                if (!line) {
+                  nodes.push(<div key={idx} className="h-1" />);
+                  return;
+                }
+
+                const headingMatch = line.match(/^(#{1,6})\s+(.+)$/);
+                if (headingMatch) {
+                  const level = headingMatch[1].length;
+                  const heading = headingMatch[2];
+                  const headingClass =
+                    level <= 2
+                      ? 'pt-2.5 text-sm font-semibold tracking-wide text-[var(--text-primary)]'
+                      : level === 3
+                      ? 'pt-2 text-[0.8125rem] font-semibold tracking-wide text-[var(--text-primary)]'
+                      : 'pt-1.5 text-xs font-semibold tracking-wide text-[var(--text-primary)]';
+                  nodes.push(
+                    <h3 key={idx} className={headingClass}>
+                      {renderInlineCode(heading)}
+                    </h3>
+                  );
+                  return;
+                }
+
+                if (line.startsWith('- ') || line.startsWith('* ')) {
+                  nodes.push(
+                    <div key={idx} className="flex items-start gap-2 pl-1">
+                      <span className="mt-2 w-1 h-1 rounded-full bg-[var(--text-muted)] shrink-0" />
+                      <p className="text-xs sm:text-[0.8125rem] leading-relaxed">
+                        {renderInlineCode(line.slice(2))}
+                      </p>
+                    </div>
+                  );
+                  return;
+                }
+
+                const orderedMatch = line.match(/^(\d+\.)\s+(.+)$/);
+                if (orderedMatch) {
+                  nodes.push(
+                    <div key={idx} className="flex items-start gap-2 pl-1">
+                      <span className="text-xs font-mono text-[var(--text-muted)] shrink-0 mt-0.5">
+                        {orderedMatch[1]}
+                      </span>
+                      <p className="text-xs sm:text-[0.8125rem] leading-relaxed">
+                        {renderInlineCode(orderedMatch[2])}
+                      </p>
+                    </div>
+                  );
+                  return;
+                }
+
+                nodes.push(
+                  <p key={idx} className="text-xs sm:text-[0.8125rem] leading-relaxed">
+                    {renderInlineCode(line)}
+                  </p>
+                );
+              });
+
+              if (inCodeBlock && codeLines.length > 0) {
+                nodes.push(
+                  <pre
+                    key="code-tail"
+                    className="p-2.5 rounded bg-[var(--bg-subtle)] border border-[var(--border-hairline)] font-mono text-[0.75rem] overflow-x-auto text-[var(--text-primary)]"
+                  >
+                    <code>{codeLines.join('\n')}</code>
+                  </pre>
                 );
               }
 
-              if (line.startsWith('- ') || line.startsWith('* ')) {
-                return (
-                  <div key={idx} className="flex items-start gap-2 pl-1">
-                    <span className="mt-2 w-1 h-1 rounded-full bg-[var(--text-muted)] shrink-0" />
-                    <p className="text-xs sm:text-[0.8125rem] leading-relaxed">
-                      {renderInlineCode(line.slice(2))}
-                    </p>
-                  </div>
-                );
-              }
-
-              const orderedMatch = line.match(/^(\d+\.)\s+(.+)$/);
-              if (orderedMatch) {
-                return (
-                  <div key={idx} className="flex items-start gap-2 pl-1">
-                    <span className="text-xs font-mono text-[var(--text-muted)] shrink-0 mt-0.5">
-                      {orderedMatch[1]}
-                    </span>
-                    <p className="text-xs sm:text-[0.8125rem] leading-relaxed">
-                      {renderInlineCode(orderedMatch[2])}
-                    </p>
-                  </div>
-                );
-              }
-
-              return (
-                <p key={idx} className="text-xs sm:text-[0.8125rem] leading-relaxed">
-                  {renderInlineCode(line)}
-                </p>
-              );
-            })}
+              return nodes;
+            })()}
           </div>
         )}
       </div>
+
+      {!loading && !error && (isBrowserModelActive || isInstantActive) && onRunLocalBrowserAI && (
+        <div className="px-4 py-2 border-t border-[var(--border-hairline)] bg-[var(--bg-subtle)] flex items-center gap-1.5">
+          <select
+            aria-label="Switch local AI model"
+            value={localModelKey}
+            onChange={(e) => {
+              const next = e.target.value as LocalAiModelKey;
+              onLocalModelChange(next);
+              setPendingCaps(null);
+            }}
+            className="flex-1 min-w-0 px-2 py-1 rounded border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[0.75rem] text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent)] cursor-pointer"
+          >
+            {LOCAL_AI_MODELS.map((m) => (
+              <option key={m.key} value={m.key}>
+                {m.label} · {m.badge}
+              </option>
+            ))}
+          </select>
+          <button
+            type="button"
+            disabled={checkingSpecs}
+            onClick={() => void handleLocalAiRequest(localModelKey, focus)}
+            className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium rounded bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-fg)] cursor-pointer disabled:opacity-60 shrink-0"
+          >
+            <Cpu className="w-3 h-3" />
+            <span>{checkingSpecs ? '...' : 'Run'}</span>
+          </button>
+        </div>
+      )}
 
       {modelUsed && !loading && !error && (
         <div className="px-4 py-2 border-t border-[var(--border-hairline)] flex items-center justify-between gap-2 text-xs font-mono tabular-nums text-[var(--text-muted)]">
           <span className="truncate">{modelUsed}</span>
           <div className="flex items-center gap-2 shrink-0">
-            {modelUsed.startsWith('browser/') && (
+            {isBrowserModelActive && (
               <button
                 type="button"
                 onClick={async () => {
