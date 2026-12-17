@@ -1,10 +1,11 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Sparkles,
   X,
   RefreshCw,
   Copy,
   Check,
+  ChevronDown,
   AlertCircle,
   AlertTriangle,
   Cpu,
@@ -66,6 +67,127 @@ function renderInlineCode(line: string, allowBold = true): React.ReactNode {
     return <React.Fragment key={idx}>{part}</React.Fragment>;
   });
 }
+
+interface LocalModelDropdownProps {
+  id?: string;
+  value: LocalAiModelKey;
+  onChange: (next: LocalAiModelKey) => void;
+  direction?: 'up' | 'down';
+  compact?: boolean;
+  showSize?: boolean;
+  ariaLabel?: string;
+}
+
+const LocalModelDropdown: React.FC<LocalModelDropdownProps> = ({
+  id,
+  value,
+  onChange,
+  direction = 'down',
+  compact = false,
+  showSize = false,
+  ariaLabel = 'Select local AI model',
+}) => {
+  const [open, setOpen] = useState(false);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const activeModel = LOCAL_AI_MODELS.find((m) => m.key === value) ?? LOCAL_AI_MODELS[0];
+
+  useEffect(() => {
+    if (!open) return;
+    const onPointerDown = (e: MouseEvent) => {
+      if (rootRef.current && !rootRef.current.contains(e.target as Node)) {
+        setOpen(false);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpen(false);
+    };
+    window.addEventListener('mousedown', onPointerDown);
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      window.removeEventListener('mousedown', onPointerDown);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [open]);
+
+  return (
+    <div ref={rootRef} className="relative flex-1 min-w-0">
+      <button
+        id={id}
+        type="button"
+        aria-label={ariaLabel}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        onClick={() => setOpen((o) => !o)}
+        className={`w-full flex items-center justify-between gap-2 rounded-md border bg-[var(--bg-surface)] hover:bg-[var(--bg-hover)] text-left transition-colors cursor-pointer focus:outline-none ${
+          open
+            ? 'border-[var(--accent)]'
+            : compact
+            ? 'border-[var(--border-hairline)] hover:border-[var(--border-strong)]'
+            : 'border-[var(--border-strong)]'
+        } ${compact ? 'px-2.5 py-1 text-xs' : 'px-2.5 py-1.5 text-xs'}`}
+      >
+        <span className="min-w-0 truncate text-[var(--text-primary)]">
+          <span>{activeModel.label}</span>
+          <span className="text-[var(--text-muted)]">
+            {' · '}
+            {activeModel.badge}
+            {showSize ? ` (~${activeModel.estimatedMb} MB)` : ''}
+          </span>
+        </span>
+        <ChevronDown
+          className={`w-3.5 h-3.5 text-[var(--text-muted)] shrink-0 transition-transform ${
+            open ? 'rotate-180' : ''
+          }`}
+        />
+      </button>
+
+      {open && (
+        <div
+          role="listbox"
+          aria-label={ariaLabel}
+          className={`diff-scroll absolute left-0 right-0 z-50 max-h-60 overflow-y-auto rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)] shadow-2xl p-1 space-y-0.5 ${
+            direction === 'up' ? 'bottom-full mb-1.5' : 'top-full mt-1.5'
+          }`}
+        >
+          {LOCAL_AI_MODELS.map((m) => {
+            const selected = m.key === value;
+            return (
+              <button
+                key={m.key}
+                type="button"
+                role="option"
+                aria-selected={selected}
+                onClick={() => {
+                  onChange(m.key);
+                  setOpen(false);
+                }}
+                className={`w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-md text-left text-xs transition-colors cursor-pointer ${
+                  selected
+                    ? 'bg-[var(--accent)] text-[var(--accent-fg)]'
+                    : 'text-[var(--text-primary)] hover:bg-[var(--bg-hover)]'
+                }`}
+              >
+                <span className="min-w-0 truncate">
+                  <span className="font-medium">{m.label}</span>
+                  <span
+                    className={
+                      selected ? 'opacity-85' : 'text-[var(--text-muted)]'
+                    }
+                  >
+                    {' · '}
+                    {m.badge}
+                    {showSize ? ` (~${m.estimatedMb} MB)` : ''}
+                  </span>
+                </span>
+                {selected && <Check className="w-3.5 h-3.5 shrink-0" />}
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+};
 
 export const ExplainDrawer: React.FC<ExplainDrawerProps> = ({
   open,
@@ -325,22 +447,17 @@ export const ExplainDrawer: React.FC<ExplainDrawerProps> = ({
                         >
                           Browser AI Model
                         </label>
-                        <select
+                        <LocalModelDropdown
                           id="local-ai-model-select"
                           value={localModelKey}
-                          onChange={(e) => {
-                            const next = e.target.value as LocalAiModelKey;
+                          onChange={(next) => {
                             onLocalModelChange(next);
                             setPendingCaps(null);
                           }}
-                          className="w-full px-2 py-1.5 rounded border border-[var(--border-strong)] bg-[var(--bg-surface)] text-xs text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent)] cursor-pointer"
-                        >
-                          {LOCAL_AI_MODELS.map((m) => (
-                            <option key={m.key} value={m.key}>
-                              {m.label} · {m.badge} (~{m.estimatedMb} MB)
-                            </option>
-                          ))}
-                        </select>
+                          direction="down"
+                          showSize
+                          ariaLabel="Browser AI Model"
+                        />
                       </div>
                     )}
                     <div className="flex flex-wrap items-center gap-2">
@@ -549,27 +666,21 @@ export const ExplainDrawer: React.FC<ExplainDrawerProps> = ({
 
       {!loading && !error && (isBrowserModelActive || isInstantActive) && onRunLocalBrowserAI && (
         <div className="px-4 py-2 border-t border-[var(--border-hairline)] bg-[var(--bg-subtle)] flex items-center gap-1.5">
-          <select
-            aria-label="Switch local AI model"
+          <LocalModelDropdown
             value={localModelKey}
-            onChange={(e) => {
-              const next = e.target.value as LocalAiModelKey;
+            onChange={(next) => {
               onLocalModelChange(next);
               setPendingCaps(null);
             }}
-            className="flex-1 min-w-0 px-2 py-1 rounded border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[0.75rem] text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent)] cursor-pointer"
-          >
-            {LOCAL_AI_MODELS.map((m) => (
-              <option key={m.key} value={m.key}>
-                {m.label} · {m.badge}
-              </option>
-            ))}
-          </select>
+            direction="up"
+            compact
+            ariaLabel="Switch local AI model"
+          />
           <button
             type="button"
             disabled={checkingSpecs}
             onClick={() => void handleLocalAiRequest(localModelKey, focus)}
-            className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium rounded bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-fg)] cursor-pointer disabled:opacity-60 shrink-0"
+            className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium rounded-md bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-fg)] cursor-pointer disabled:opacity-60 shrink-0 transition-colors"
           >
             <Cpu className="w-3 h-3" />
             <span>{checkingSpecs ? '...' : 'Run'}</span>
